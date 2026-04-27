@@ -1,0 +1,14 @@
+<service>
+    <id>DlaraPrintAgent</id>
+    <name>D'Lara Print Agent</name>
+    <description>Agente de impressao local - D'Lara Enxovais</description>
+    <executable>C:\Program Files\Java\jdk-24.0.2\bin\java.exe</executable>
+    <arguments>-jar "C:\PrintAgent\print-agent.jar"</arguments>
+    <logpath>C:\PrintAgent\logs</logpath>
+    <log mode="roll-by-size">
+        <sizeThreshold>10240</sizeThreshold>
+        <keepFiles>3</keepFiles>
+    </log>
+    <startmode>Automatic</startmode>
+    <onfailure action="restart" delay="5 sec"/>
+</service>
