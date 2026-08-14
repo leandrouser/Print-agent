@@ -4,6 +4,7 @@ import com.dlara.printagent.model.CupomDTO;
 import com.dlara.printagent.model.FechamentoCaixaDTO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import com.dlara.printagent.model.PagamentoFiadoDTO;
 
 import javax.print.*;
 import javax.print.attribute.HashPrintRequestAttributeSet;
@@ -47,6 +48,11 @@ public class ImpressoraService {
         enviarParaImpressora(dados);
     }
 
+    public void imprimirPagamentoFiado(PagamentoFiadoDTO pagamento) throws Exception {
+        byte[] dados = montarPagamentoFiado(pagamento);
+        enviarParaImpressora(dados);
+    }
+
     // -------------------------------------------------------------------------
     // Montagem do cupom de venda
     // -------------------------------------------------------------------------
@@ -71,6 +77,9 @@ public class ImpressoraService {
 
         partes.add(NEGRITO_ON);
         partes.add(linha("CUPOM NAO FISCAL"));
+        if (cupom.isReimpressao()) {
+            partes.add(linha("*** REIMPRESSAO ***"));
+        }
         partes.add(NEGRITO_OFF);
 
         partes.add(separador('='));
@@ -216,6 +225,80 @@ public class ImpressoraService {
         return juntar(partes);
     }
 
+    // -------------------------------------------------------------------------
+    // Montagem do recibo de pagamento de fiado
+    // -------------------------------------------------------------------------
+
+    private byte[] montarPagamentoFiado(PagamentoFiadoDTO pagamento) {
+        List<byte[]> partes = new ArrayList<>();
+
+        partes.add(ESC_INIT);
+
+        // Cabeçalho
+        partes.add(CENTRALIZAR);
+        partes.add(NEGRITO_ON);
+        partes.add(linha("D'LARA ENXOVAIS"));
+        partes.add(NEGRITO_OFF);
+        partes.add(linha("Loja de Enxovais e Bordados"));
+        partes.add(linha("CNPJ: 11.725.780/0001-53"));
+        partes.add(linha("Tel: (81) 99725-0171"));
+        partes.add(LINHA);
+
+        partes.add(separador('='));
+        partes.add(NEGRITO_ON);
+        partes.add(linha("RECIBO DE PAGAMENTO"));
+        partes.add(linha("CREDITO / FIADO"));
+        partes.add(NEGRITO_OFF);
+        partes.add(separador('='));
+
+        partes.add(ESQUERDA);
+
+        String data = pagamento.getPaymentDateTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String hora = pagamento.getPaymentDateTime().format(DateTimeFormatter.ofPattern("HH:mm"));
+        partes.add(linha(colunas("Data: " + data, "Hora: " + hora)));
+
+        partes.add(linha("Cliente: " + pagamento.getCustomerName()));
+        partes.add(linha("Operador: " + pagamento.getOperatorName()));
+
+        partes.add(separador('-'));
+
+        // Formas de pagamento (suporta split - múltiplas formas)
+        if (pagamento.getPayments() != null) {
+            for (PagamentoFiadoDTO.PaymentSplitDTO split : pagamento.getPayments()) {
+                String forma = formatarFormaPagamento(split.getPaymentMethodName());
+                partes.add(linha(colunasDireita(forma + ":", formatarValor(split.getAmountPaid(), 10))));
+            }
+        }
+
+        partes.add(separador('-'));
+
+        partes.add(linha(colunasDireita("Saldo anterior:", formatarValor(pagamento.getPreviousBalance(), 10))));
+        partes.add(NEGRITO_ON);
+        partes.add(linha(colunasDireita("Valor pago:", formatarValor(pagamento.getTotalPaid(), 10))));
+        partes.add(NEGRITO_OFF);
+        partes.add(linha(colunasDireita("Saldo restante:", formatarValor(pagamento.getRemainingBalance(), 10))));
+
+        if (pagamento.getTotalChange() != null && pagamento.getTotalChange().compareTo(BigDecimal.ZERO) > 0) {
+            partes.add(linha(colunasDireita("Troco:", formatarValor(pagamento.getTotalChange(), 10))));
+        }
+
+        partes.add(separador('='));
+
+        partes.add(CENTRALIZAR);
+        partes.add(linha("Obrigado pela preferencia!"));
+        partes.add(linha("D'Lara Enxovais"));
+        partes.add(LINHA);
+        partes.add(LINHA);
+
+        partes.add(CORTE_PARCIAL);
+
+        return juntar(partes);
+    }
+
+    // -------------------------------------------------------------------------
+    // Utilitários
+    // -------------------------------------------------------------------------
+
     private byte[] linha(String texto) {
         return (texto + "\n").getBytes(Charset.forName("CP850"));
     }
@@ -246,6 +329,7 @@ public class ImpressoraService {
     }
 
     private String formatarFormaPagamento(String forma) {
+        if (forma == null) return "N/A";
         return switch (forma.toUpperCase()) {
             case "CASH", "DINHEIRO"                -> "Dinheiro";
             case "PIX"                             -> "PIX";
